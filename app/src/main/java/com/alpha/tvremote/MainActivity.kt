@@ -138,6 +138,65 @@ class MainActivity : Activity() {
         }
         page.addView(row2)
 
+        page.addView(label("NUMBER PAD", 13f, Color.rgb(185, 170, 255)),
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
+        for (digits in listOf(listOf("1","2","3"), listOf("4","5","6"), listOf("7","8","9"), listOf("−","0","⌫"))) {
+            val digitRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
+            digits.forEach { digit ->
+                val b = button(digit, 19f)
+                b.setOnClickListener {
+                    when (digit) {
+                        "−" -> key("DASH")
+                        "⌫" -> pointerText("BACKSPACE")
+                        else -> key(digit)
+                    }
+                }
+                digitRow.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    setMargins(dp(4), dp(3), dp(4), dp(3))
+                })
+            }
+            page.addView(digitRow)
+        }
+
+        page.addView(label("TEXT INPUT", 13f, Color.rgb(185, 170, 255)),
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
+        val textEntry = EditText(this).apply {
+            hint = "Type text to send to your TV"
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setSingleLine(true)
+            setPadding(dp(14), 0, dp(14), 0)
+            setBackground(rounded(Color.rgb(39, 42, 55), dp(10)))
+        }
+        page.addView(textEntry, LinearLayout.LayoutParams(-1, dp(52)))
+        val sendText = button("SEND TEXT")
+        sendText.setOnClickListener {
+            val value = textEntry.text.toString()
+            if (value.isNotEmpty()) {
+                value.forEach { ch -> pointerText(ch.toString()) }
+                textEntry.text.clear()
+            }
+        }
+        page.addView(sendText, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
+
+        page.addView(label("ALPHABET KEYS", 13f, Color.rgb(185, 170, 255)),
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
+        for (letters in listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")) {
+            val letterRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
+            letters.forEach { letter ->
+                val b = button(letter.toString(), 13f)
+                b.setOnClickListener { pointerText(letter.toString()) }
+                letterRow.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                    setMargins(dp(1), dp(2), dp(1), dp(2))
+                })
+            }
+            page.addView(letterRow)
+        }
+        val space = button("SPACE")
+        space.setOnClickListener { pointerText(" ") }
+        page.addView(space, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(4) })
+
         val power = button("POWER OFF")
         power.setBackground(rounded(Color.rgb(150, 43, 62), dp(12)))
         power.setOnClickListener { command("ssap://system/turnOff") }
@@ -339,6 +398,15 @@ class MainActivity : Activity() {
             return
         }
         ws.send("type:button\nname:$name\n\n")
+    }
+
+    private fun pointerText(value: String) {
+        val ws = pointerSocket
+        if (ws == null) {
+            say("Connect to the TV first")
+            return
+        }
+        ws.send(JSONObject().put("type", "text").put("value", value).toString())
     }
 
     private fun command(uri: String, payload: JSONObject? = null) {
