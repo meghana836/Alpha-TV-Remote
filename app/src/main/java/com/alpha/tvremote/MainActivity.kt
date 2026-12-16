@@ -8,6 +8,10 @@ import android.graphics.Color
 import okhttp3.*
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import android.net.wifi.WifiManager
 import javax.net.ssl.*
 
 class MainActivity : Activity() {
@@ -32,6 +36,7 @@ class MainActivity : Activity() {
     private var pointerSocket: WebSocket? = null
     private var tvIp = ""
     private var status: TextView? = null
+    private var devicesContainer: LinearLayout? = null
     private var requestId = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,33 +67,16 @@ class MainActivity : Activity() {
         page.addView(label("LG Smart TV  •  Ad-free", 15f, Color.LTGRAY),
             LinearLayout.LayoutParams(-1, dp(30)))
 
-        val ip = EditText(this).apply {
-            hint = "TV IP address (example: 192.168.1.25)"
-            setHintTextColor(Color.GRAY)
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            setSingleLine(true)
-            setPadding(dp(14), 0, dp(14), 0)
-            setBackground(rounded(Color.rgb(39, 42, 55), dp(10)))
-            setText(prefs.getString("tv_ip", ""))
-        }
-        page.addView(ip, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(22) })
-
-        val connect = button("CONNECT  /  PAIR")
-        page.addView(connect, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(12) })
-        status = label("Not connected", 14f, Color.rgb(190, 195, 210))
+        val scan = button("SEARCH FOR LG TV")
+        page.addView(scan, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(22) })
+        status = label("Searching for TVs on your Wi-Fi…", 14f, Color.rgb(190, 195, 210))
         page.addView(status, LinearLayout.LayoutParams(-1, dp(42)))
-
-        connect.setOnClickListener {
-            val value = ip.text.toString().trim()
-            if (!value.matches(Regex("""(\\d{1,3}\\.){3}\\d{1,3}"""))) {
-                say("Enter the TV's local IP address")
-            } else {
-                tvIp = value
-                prefs.edit().putString("tv_ip", value).apply()
-                connectToTv()
-            }
+        devicesContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(8))
         }
+        page.addView(devicesContainer, LinearLayout.LayoutParams(-1, -2))
+        scan.setOnClickListener { discoverTvs() }
 
         page.addView(label("NAVIGATION", 13f, Color.rgb(185, 170, 255)),
             LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
@@ -169,6 +157,7 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.rgb(17, 19, 28)
         window.navigationBarColor = Color.BLACK
         setContentView(scroll)
+        discoverTvs()
     }
 
     private fun squareParams() = LinearLayout.LayoutParams(dp(64), dp(58)).apply {
@@ -195,6 +184,76 @@ class MainActivity : Activity() {
         setPadding(dp(8), dp(8), dp(8), dp(8))
         background = rounded(Color.rgb(77, 62, 125), dp(12))
         stateListAnimator = null
+    }
+
+    private fun discoverTvs() {
+        say("Searching for LG TVs on your Wi-Fi…")
+        devicesContainer?.removeAllViews()
+        Thread {
+            val found = linkedMapOf<String, String>()
+            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            val lock = wifi.createMulticastLock("alpha-tv-ssdp").apply { setReferenceCounted(true) }
+            try {
+                lock.acquire()
+                DatagramSocket().use { udp ->
+                    udp.soTimeout = 400
+                    val group = InetAddress.getByName("239.255.255.250")
+                    val targets = listOf(
+                        "urn:lge-com:service:webos-second-screen:1",
+                        "urn:schemas-upnp-org:device:MediaRenderer:1"
+                    )
+                    for (target in targets) {
+                        val message = ("M-SEARCH * HTTP/1.1\r\n" +
+                            "HOST: 239.255.255.250:1900\r\n" +
+                            "MAN: \"ssdp:discover\"\r\n" +
+                            "MX: 2\r\n" +
+                            "ST: $target\r\n\r\n").toByteArray(Charsets.UTF_8)
+                        udp.send(DatagramPacket(message, message.size, group, 1900))
+                    }
+                    val endAt = System.currentTimeMillis() + 4500
+                    while (System.currentTimeMillis() < endAt) {
+                        try {
+                            val buffer = ByteArray(4096)
+                            val packet = DatagramPacket(buffer, buffer.size)
+                            udp.receive(packet)
+                            val response = String(packet.data, 0, packet.length, Charsets.UTF_8)
+                            val isLg = response.contains("webos-second-screen", true) ||
+                                (response.contains("MediaRenderer", true) &&
+                                 (response.contains("LG", true) || response.contains("lge", true)))
+                            if (response.startsWith("HTTP/1.1 200", true) && isLg) {
+                                val ip = packet.address.hostAddress
+                                if (!ip.isNullOrBlank()) found[ip] = "LG webOS TV"
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { say("Network scan failed. Check Wi-Fi and try again.") }
+            } finally {
+                if (lock.isHeld) lock.release()
+            }
+            runOnUiThread {
+                devicesContainer?.removeAllViews()
+                if (found.isEmpty()) {
+                    say("No LG TV found. Check same Wi-Fi and tap search again.")
+                } else {
+                    say("Found ${found.size} LG TV(s). Tap your TV to connect.")
+                    found.forEach { (ip, name) ->
+                        val device = button("$name\n$ip", 15f)
+                        device.setBackground(rounded(Color.rgb(48, 55, 75), dp(12)))
+                        device.setOnClickListener {
+                            tvIp = ip
+                            prefs.edit().putString("tv_ip", ip).apply()
+                            connectToTv()
+                        }
+                        devicesContainer?.addView(device, LinearLayout.LayoutParams(-1, dp(64)).apply {
+                            setMargins(0, dp(4), 0, dp(4))
+                        })
+                    }
+                }
+            }
+        }.start()
     }
 
     private fun say(message: String) {
