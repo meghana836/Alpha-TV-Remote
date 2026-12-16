@@ -332,7 +332,7 @@ class MainActivity : Activity() {
                         .put("appVersion", "1.0")
                         .put("permissions", org.json.JSONArray(listOf(
                             "CONTROL_AUDIO", "CONTROL_INPUT_JOYSTICK", "CONTROL_INPUT_MEDIA_PLAYBACK",
-                            "CONTROL_POWER", "READ_TV_CHANNEL_LIST", "READ_CURRENT_CHANNEL"
+                            "CONTROL_POWER", "CONTROL_MOUSE_AND_KEYBOARD", "CONTROL_INPUT_TEXT", "READ_TV_CHANNEL_LIST", "READ_CURRENT_CHANNEL"
                         ))))
                 val saved = prefs.getString("client_key", null)
                 if (!saved.isNullOrBlank()) payload.put("client-key", saved)
@@ -401,12 +401,12 @@ class MainActivity : Activity() {
     }
 
     private fun pointerText(value: String) {
-        val ws = pointerSocket
-        if (ws == null) {
+        if (socket == null) {
             say("Connect to the TV first")
             return
         }
-        ws.send(JSONObject().put("type", "text").put("value", value).toString())
+        command("ssap://com.webos.service.ime/insertText",
+            JSONObject().put("text", value).put("replace", false))
     }
 
     private fun command(uri: String, payload: JSONObject? = null) {
