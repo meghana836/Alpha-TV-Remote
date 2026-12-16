@@ -39,32 +39,49 @@ class MainActivity : Activity() {
         buildUi()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun buildUi() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(22, 26, 22, 22)
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(28), dp(20), dp(28))
             setBackgroundColor(Color.rgb(17, 19, 28))
         }
+
         fun label(text: String, size: Float, color: Int = Color.WHITE) =
-            TextView(this).apply { this.text = text; textSize = size; setTextColor(color); gravity = Gravity.CENTER }
-        page.addView(label("ALPHA TV REMOTE", 24f))
-        page.addView(label("LG Smart TV • Ad-free", 14f, Color.LTGRAY))
+            TextView(this).apply {
+                this.text = text
+                textSize = size
+                setTextColor(color)
+                gravity = Gravity.CENTER
+                includeFontPadding = true
+            }
+
+        page.addView(label("ALPHA TV REMOTE", 27f), LinearLayout.LayoutParams(-1, dp(48)))
+        page.addView(label("LG Smart TV  •  Ad-free", 15f, Color.LTGRAY),
+            LinearLayout.LayoutParams(-1, dp(30)))
+
         val ip = EditText(this).apply {
             hint = "TV IP address (example: 192.168.1.25)"
-            setHintTextColor(Color.GRAY); setTextColor(Color.WHITE)
-            setSingleLine(true); setPadding(14, 8, 14, 8)
-            setBackgroundColor(Color.rgb(39, 42, 55))
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setSingleLine(true)
+            setPadding(dp(14), 0, dp(14), 0)
+            setBackground(rounded(Color.rgb(39, 42, 55), dp(10)))
             setText(prefs.getString("tv_ip", ""))
         }
-        page.addView(ip, LinearLayout.LayoutParams(-1, 54).apply { topMargin = 22 })
-        val connect = button("CONNECT / PAIR")
-        page.addView(connect, LinearLayout.LayoutParams(-1, 50).apply { topMargin = 10 })
-        status = label("Not connected", 13f, Color.rgb(190, 195, 210))
-        page.addView(status)
+        page.addView(ip, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(22) })
+
+        val connect = button("CONNECT  /  PAIR")
+        page.addView(connect, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(12) })
+        status = label("Not connected", 14f, Color.rgb(190, 195, 210))
+        page.addView(status, LinearLayout.LayoutParams(-1, dp(42)))
+
         connect.setOnClickListener {
             val value = ip.text.toString().trim()
-            if (!value.matches(Regex("""(\d{1,3}\.){3}\d{1,3}"""))) {
+            if (!value.matches(Regex("""(\\d{1,3}\\.){3}\\d{1,3}"""))) {
                 say("Enter the TV's local IP address")
             } else {
                 tvIp = value
@@ -73,38 +90,52 @@ class MainActivity : Activity() {
             }
         }
 
-        page.addView(label("NAVIGATION", 13f, Color.rgb(185, 170, 255)).apply {
-            setPadding(0, 18, 0, 8)
-        })
+        page.addView(label("NAVIGATION", 13f, Color.rgb(185, 170, 255)),
+            LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
+
         val up = button("▲")
         val middle = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        val left = button("◀"); val ok = button("OK"); val right = button("▶")
-        middle.addView(left, squareParams()); middle.addView(ok, squareParams()); middle.addView(right, squareParams())
+        val left = button("◀")
+        val ok = button("OK")
+        val right = button("▶")
+        middle.addView(left, squareParams())
+        middle.addView(ok, squareParams())
+        middle.addView(right, squareParams())
         page.addView(up, squareParams())
-        page.addView(middle)
-        page.addView(button("▼").apply { setOnClickListener { key("DOWN") } }, squareParams())
+        page.addView(middle, LinearLayout.LayoutParams(-1, dp(64)))
+        val down = button("▼")
+        page.addView(down, squareParams())
         up.setOnClickListener { key("UP") }
+        down.setOnClickListener { key("DOWN") }
         left.setOnClickListener { key("LEFT") }
         right.setOnClickListener { key("RIGHT") }
         ok.setOnClickListener { key("ENTER") }
 
-        val row1 = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        val row1 = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
         listOf("BACK", "HOME", "MUTE").forEach { name ->
-            val b = button(name); b.setOnClickListener {
+            val b = button(name)
+            b.setOnClickListener {
                 when (name) {
                     "BACK" -> key("BACK")
                     "HOME" -> key("HOME")
                     "MUTE" -> command("ssap://audio/setMute", JSONObject().put("mute", true))
                 }
             }
-            row1.addView(b, LinearLayout.LayoutParams(0, 48, 1f).apply { setMargins(4, 12, 4, 4) })
+            row1.addView(b, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                setMargins(dp(4), dp(14), dp(4), dp(4))
+            })
         }
         page.addView(row1)
 
-        val row2 = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        val row2 = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
         listOf("VOL −", "VOL +", "CH −", "CH +").forEach { name ->
-            val b = button(name)
-            b.setTextSize(12f)
+            val b = button(name, 14f)
             b.setOnClickListener {
                 when (name) {
                     "VOL −" -> command("ssap://audio/volumeDown")
@@ -113,27 +144,57 @@ class MainActivity : Activity() {
                     "CH +" -> command("ssap://tv/channelUp")
                 }
             }
-            row2.addView(b, LinearLayout.LayoutParams(0, 48, 1f).apply { setMargins(3, 4, 3, 4) })
+            row2.addView(b, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                setMargins(dp(3), dp(4), dp(3), dp(4))
+            })
         }
         page.addView(row2)
-        val bottom = button("POWER OFF")
-        bottom.setBackgroundColor(Color.rgb(130, 42, 57))
-        bottom.setOnClickListener { command("ssap://system/turnOff") }
-        page.addView(bottom, LinearLayout.LayoutParams(-1, 50).apply { topMargin = 14 })
-        page.addView(label("Phone and TV must be on the same Wi-Fi network.", 12f, Color.LTGRAY).apply {
-            setPadding(0, 14, 0, 0)
+
+        val power = button("POWER OFF")
+        power.setBackground(rounded(Color.rgb(150, 43, 62), dp(12)))
+        power.setOnClickListener { command("ssap://system/turnOff") }
+        page.addView(power, LinearLayout.LayoutParams(-1, dp(56)).apply {
+            topMargin = dp(14)
         })
-        setContentView(ScrollView(this).apply { addView(page) })
+
+        page.addView(label("Phone and TV must be on the same Wi-Fi network.", 12f, Color.LTGRAY),
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+
+        val scroll = ScrollView(this).apply {
+            fillViewport = true
+            clipToPadding = false
+            setBackgroundColor(Color.rgb(17, 19, 28))
+            addView(page, ScrollView.LayoutParams(-1, -2))
+        }
+        window.statusBarColor = Color.rgb(17, 19, 28)
+        window.navigationBarColor = Color.BLACK
+        setContentView(scroll)
     }
 
-    private fun squareParams() = LinearLayout.LayoutParams(62, 54).apply { setMargins(4, 3, 4, 3) }
+    private fun squareParams() = LinearLayout.LayoutParams(dp(64), dp(58)).apply {
+        setMargins(dp(4), dp(3), dp(4), dp(3))
+    }
 
-    private fun button(text: String): Button = Button(this).apply {
+    private fun rounded(color: Int, radius: Int) =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+        }
+
+    private fun button(text: String, size: Float = 16f): Button = Button(this).apply {
         this.text = text
         setTextColor(Color.WHITE)
-        textSize = 15f
+        textSize = size
         isAllCaps = false
-        setBackgroundColor(Color.rgb(77, 62, 125))
+        gravity = Gravity.CENTER
+        includeFontPadding = true
+        minHeight = 0
+        minimumHeight = 0
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        background = rounded(Color.rgb(77, 62, 125), dp(12))
+        stateListAnimator = null
     }
 
     private fun say(message: String) {
