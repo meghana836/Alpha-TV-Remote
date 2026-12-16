@@ -3,6 +3,9 @@ package com.alpha.tvremote
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
+import android.os.Handler
+import android.os.Looper
 import android.widget.*
 import android.graphics.Color
 import okhttp3.*
@@ -93,10 +96,10 @@ class MainActivity : Activity() {
         page.addView(middle, LinearLayout.LayoutParams(-1, dp(64)))
         val down = button("▼")
         page.addView(down, squareParams())
-        up.setOnClickListener { key("UP") }
-        down.setOnClickListener { key("DOWN") }
-        left.setOnClickListener { key("LEFT") }
-        right.setOnClickListener { key("RIGHT") }
+        attachRepeatControl(up, "UP")
+        attachRepeatControl(down, "DOWN")
+        attachRepeatControl(left, "LEFT")
+        attachRepeatControl(right, "RIGHT")
         ok.setOnClickListener { key("ENTER") }
 
         val row1 = LinearLayout(this).apply {
@@ -217,6 +220,37 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.BLACK
         setContentView(scroll)
         discoverTvs()
+    }
+
+    // Send once on touch-down, then repeat after a short hold delay.
+    // Releasing or cancelling the touch stops repeats immediately.
+    private fun attachRepeatControl(view: Button, keyName: String) {
+        val handler = Handler(Looper.getMainLooper())
+        var holding = false
+        val repeat = object : Runnable {
+            override fun run() {
+                if (!holding) return
+                key(keyName)
+                handler.postDelayed(this, 120L)
+            }
+        }
+
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    holding = true
+                    key(keyName)
+                    handler.postDelayed(repeat, 400L)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    holding = false
+                    handler.removeCallbacks(repeat)
+                    true
+                }
+                else -> true
+            }
+        }
     }
 
     private fun squareParams() = LinearLayout.LayoutParams(dp(64), dp(58)).apply {
