@@ -161,10 +161,10 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             clipToPadding = false
             setBackgroundColor(Color.rgb(17, 19, 28))
-            addView(page, ScrollView.LayoutParams(-1, -2))
+            addView(page, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         window.statusBarColor = Color.rgb(17, 19, 28)
         window.navigationBarColor = Color.BLACK
