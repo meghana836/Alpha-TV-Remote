@@ -12,6 +12,17 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     defaultConfig {
         applicationId = "com.alpha.tvremote"
         minSdk = 26
