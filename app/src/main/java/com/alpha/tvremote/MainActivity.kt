@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private var status: TextView? = null
     private var devicesContainer: LinearLayout? = null
     private var requestId = 0
+    private var imeFieldFocused = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -381,6 +382,15 @@ class MainActivity : Activity() {
                         if (!key.isNullOrBlank()) prefs.edit().putString("client_key", key).apply()
                         say("Connected to LG TV")
                         requestPointerSocket()
+                        registerRemoteKeyboard()
+                    } else if (msg.optString("id") == "ime_register" ||
+                               msg.optJSONObject("payload")?.has("currentWidget") == true) {
+                        val widget = msg.optJSONObject("payload")?.optJSONObject("currentWidget")
+                        if (widget != null) {
+                            imeFieldFocused = widget.optBoolean("focus", false)
+                            if (imeFieldFocused) say("Text field ready • alphabet keys enabled")
+                            else say("Connected • open a TV search/text field before typing")
+                        }
                     } else if (msg.optString("id").startsWith("pointer_")) {
                         val socketPath = msg.optJSONObject("payload")?.optString("socketPath")
                         if (!socketPath.isNullOrBlank()) {
@@ -434,9 +444,21 @@ class MainActivity : Activity() {
         ws.send("type:button\nname:$name\n\n")
     }
 
+    // Subscribe to LG's IME service to detect the active TV text field.
+    private fun registerRemoteKeyboard() {
+        val payload = JSONObject().put("subscribe", true)
+        socket?.send(JSONObject().put("type", "request").put("id", "ime_register")
+            .put("uri", "ssap://com.webos.service.ime/registerRemoteKeyboard")
+            .put("payload", payload).toString())
+    }
+
     private fun pointerText(value: String) {
         if (socket == null) {
             say("Connect to the TV first")
+            return
+        }
+        if (!imeFieldFocused) {
+            say("Open YouTube Search or another TV text field first, then type.")
             return
         }
         command("ssap://com.webos.service.ime/insertText",
