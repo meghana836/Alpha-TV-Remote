@@ -457,10 +457,9 @@ class MainActivity : Activity() {
             say("Connect to the TV first")
             return
         }
-        if (!imeFieldFocused) {
-            say("Open YouTube Search or another TV text field first, then type.")
-            return
-        }
+        // Do not gate typing on the keyboard-focus subscription: some webOS
+        // versions do not report currentWidget consistently. The TV accepts
+        // insertText when a compatible text field is active.
         command("ssap://com.webos.service.ime/insertText",
             JSONObject().put("text", value).put("replace", false))
     }
