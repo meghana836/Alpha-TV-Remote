@@ -82,6 +82,24 @@ class MainActivity : Activity() {
         page.addView(devicesContainer, LinearLayout.LayoutParams(-1, -2))
         scan.setOnClickListener { discoverTvs() }
 
+        page.addView(label("QUICK LAUNCH", 13f, Color.rgb(185, 170, 255)),
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
+        val quickLaunch = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val youtube = button("▶  YouTube", 15f)
+        youtube.setOnClickListener { launchYouTube() }
+        quickLaunch.addView(youtube, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+            setMargins(dp(4), dp(3), dp(4), dp(3))
+        })
+        val hdmi = button("HDMI", 15f)
+        hdmi.setOnClickListener { openHdmiInput() }
+        quickLaunch.addView(hdmi, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+            setMargins(dp(4), dp(3), dp(4), dp(3))
+        })
+        page.addView(quickLaunch)
+
         page.addView(label("NAVIGATION", 13f, Color.rgb(185, 170, 255)),
             LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
 
@@ -391,6 +409,33 @@ class MainActivity : Activity() {
                             if (imeFieldFocused) say("Text field ready • alphabet keys enabled")
                             else say("Connected • open a TV search/text field before typing")
                         }
+                    } else if (msg.optString("id") == "external_inputs") {
+                        val devices = msg.optJSONObject("payload")?.optJSONArray("devices")
+                        var selectedId: String? = null
+                        if (devices != null) {
+                            for (i in 0 until devices.length()) {
+                                val device = devices.optJSONObject(i) ?: continue
+                                val label = device.optString("label", "")
+                                val id = device.optString("id", "")
+                                val appId = device.optString("appId", "")
+                                val isHdmi = label.contains("HDMI", true) ||
+                                    id.contains("hdmi", true) || appId.contains("hdmi", true)
+                                val connected = device.optBoolean("connected", false)
+                                if (isHdmi && connected) {
+                                    selectedId = if (id.isNotBlank()) id else appId
+                                    break
+                                }
+                                if (isHdmi && selectedId == null) {
+                                    selectedId = if (id.isNotBlank()) id else appId
+                                }
+                            }
+                        }
+                        if (!selectedId.isNullOrBlank()) {
+                            command("ssap://tv/switchInput", JSONObject().put("inputId", selectedId))
+                            say("Switching to $selectedId…")
+                        } else {
+                            say("No HDMI input found. Check the set-top box and HDMI cable.")
+                        }
                     } else if (msg.optString("id").startsWith("pointer_")) {
                         val socketPath = msg.optJSONObject("payload")?.optString("socketPath")
                         if (!socketPath.isNullOrBlank()) {
@@ -427,6 +472,27 @@ class MainActivity : Activity() {
                 say("TV disconnected")
             }
         })
+    }
+
+    private fun launchYouTube() {
+        if (socket == null) {
+            say("Connect to the LG TV first")
+            return
+        }
+        say("Opening YouTube…")
+        command("ssap://system.launcher/launch",
+            JSONObject().put("id", "youtube.leanback.v4"))
+    }
+
+    private fun openHdmiInput() {
+        if (socket == null) {
+            say("Connect to the LG TV first")
+            return
+        }
+        say("Finding connected HDMI inputs…")
+        socket?.send(JSONObject().put("type", "request")
+            .put("id", "external_inputs")
+            .put("uri", "ssap://tv/getExternalInputList").toString())
     }
 
     private fun requestPointerSocket() {
